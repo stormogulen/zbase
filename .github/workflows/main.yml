@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, zig ${{ matrix.zig }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        zig: [0.16.0, 0.17.1]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ matrix.zig }}
+      - run: zig fmt --check .
+      - run: zig build test
+      - run: zig build test -Doptimize=ReleaseFast
+
+  # 32-bit (runs natively) and big-endian (s390x under QEMU): usize width
+  # and byte order are where codec and hash code usually breaks.
+  portability:
+    name: test (${{ matrix.target }}, zig ${{ matrix.zig }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86-linux-musl, s390x-linux-musl]
+        zig: [0.16.0, 0.17.1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ matrix.zig }}
+      - run: sudo apt-get update && sudo apt-get install -y qemu-user
+      - run: zig build test -fqemu -Dtarget=${{ matrix.target }}
+
+  cross-check:
+    name: check (${{ matrix.target }}, zig ${{ matrix.zig }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-linux, riscv64-linux, arm-linux-musleabihf]
+        zig: [0.16.0, 0.17.1]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ matrix.zig }}
+      - run: zig build check -Dtarget=${{ matrix.target }}
